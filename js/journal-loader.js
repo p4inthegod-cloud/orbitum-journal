@@ -8,24 +8,42 @@
   };
 
   function legacyColor(value) {
-    return String(value).replace(/color\(\s*([a-z0-9-]+)\s+([^()]*)\)/gi, (match, space, channels) => {
-      const parts = channels.trim().split(/\s*\/\s*/);
-      const values = parts[0].trim().split(/\s+/);
-      if (values.length < 3 || /^(from|var)\b/i.test(values[0])) return 'rgb(128, 128, 128)';
-      const rgb = values.slice(0, 3).map(token => {
-        const n = parseFloat(token);
-        if (!Number.isFinite(n)) return 128;
-        const normalized = token.endsWith('%') ? n / 100 : n;
-        return Math.round(Math.max(0, Math.min(1, normalized)) * 255);
-      });
-      const alphaToken = parts[1]?.trim();
-      if (alphaToken) {
-        const n = parseFloat(alphaToken);
-        const alpha = Number.isFinite(n) ? Math.max(0, Math.min(1, alphaToken.endsWith('%') ? n / 100 : n)) : 1;
-        return `rgba(${rgb.join(', ')}, ${alpha})`;
+    const input = String(value);
+    let output = '', cursor = 0;
+    while (cursor < input.length) {
+      const start = input.toLowerCase().indexOf('color(', cursor);
+      if (start < 0) { output += input.slice(cursor); break; }
+      output += input.slice(cursor, start);
+      let depth = 1, end = start + 6;
+      for (; end < input.length && depth > 0; end++) {
+        if (input[end] === '(') depth++;
+        else if (input[end] === ')') depth--;
       }
-      return `rgb(${rgb.join(', ')})`;
-    });
+      if (depth !== 0) { output += 'rgb(128, 128, 128)'; break; }
+      const body = input.slice(start + 6, end - 1).trim();
+      const parts = body.split('/');
+      const tokens = parts[0].trim().split(/\s+/);
+      let replacement = 'rgb(128, 128, 128)';
+      if (tokens.length >= 4 && tokens[0].toLowerCase() !== 'from') {
+        const rgb = tokens.slice(1, 4).map(token => {
+          const n = Number.parseFloat(token);
+          if (!Number.isFinite(n)) return 128;
+          const normalized = token.endsWith('%') ? n / 100 : n;
+          return Math.round(Math.max(0, Math.min(1, normalized)) * 255);
+        });
+        if (rgb.every(Number.isFinite)) {
+          const alphaToken = parts[1]?.trim();
+          if (alphaToken) {
+            const n = Number.parseFloat(alphaToken);
+            const alpha = Number.isFinite(n) ? Math.max(0, Math.min(1, alphaToken.endsWith('%') ? n / 100 : n)) : 1;
+            replacement = 'rgba(' + rgb.join(', ') + ', ' + alpha + ')';
+          } else replacement = 'rgb(' + rgb.join(', ') + ')';
+        }
+      }
+      output += replacement;
+      cursor = end;
+    }
+    return output;
   }
 
   function patchHtml2Canvas() {
@@ -37,26 +55,39 @@
         ...options,
         onclone: async (clonedDocument, clonedElement) => {
           if (previousOnclone) await previousOnclone(clonedDocument, clonedElement);
+          // html2canvas 1.4.x cannot parse CSS Color 4 color() values. Snapshot
+          // computed styles into the clone first, then detach stylesheets so the
+          // parser cannot encounter unsupported functions in external CSS rules.
           try {
             const sourceNodes = [element, ...(element.querySelectorAll ? element.querySelectorAll('*') : [])];
             const clonedNodes = [clonedElement, ...(clonedElement?.querySelectorAll ? clonedElement.querySelectorAll('*') : [])];
             const count = Math.min(sourceNodes.length, clonedNodes.length);
             for (let i = 0; i < count; i++) {
               const source = sourceNodes[i], target = clonedNodes[i];
-              if (!source || !target || !source.style || !target.style) continue;
-              const computed = source.ownerDocument.defaultView.getComputedStyle(source);
+              if (!source || !target || !target.style) continue;
+              const view = source.ownerDocument?.defaultView;
+              if (!view) continue;
+              const computed = view.getComputedStyle(source);
+              for (const property of [...target.style]) {
+                if (property.startsWith('--')) target.style.removeProperty(property);
+              }
               for (let j = 0; j < computed.length; j++) {
                 const property = computed.item(j);
-                const value = computed.getPropertyValue(property);
-                if (value && /color\(/i.test(value)) target.style.setProperty(property, legacyColor(value), 'important');
+                if (!property || property.startsWith('--')) continue;
+                const raw = computed.getPropertyValue(property);
+                if (!raw) continue;
+                try { target.style.setProperty(property, legacyColor(raw)); } catch (_) {}
               }
               for (const attribute of [...target.attributes]) {
                 if (/color\(/i.test(attribute.value)) target.setAttribute(attribute.name, legacyColor(attribute.value));
               }
             }
-            // Some chart/SVG renderers keep modern CSS colors in inline SVG attributes.
-            clonedDocument.querySelectorAll('style').forEach(style => {
-              if (/color\(/i.test(style.textContent || '')) style.textContent = legacyColor(style.textContent);
+            // Computed inline styles preserve the rendered appearance. Remove
+            // author stylesheets (including cross-origin links) from the clone.
+            clonedDocument.querySelectorAll('style, link[rel~="stylesheet"]').forEach(node => node.remove());
+            clonedDocument.querySelectorAll('[style]').forEach(node => {
+              const style = node.getAttribute('style') || '';
+              if (/color\(/i.test(style)) node.setAttribute('style', legacyColor(style));
             });
           } catch (error) {
             console.warn('[journal] html2canvas color compatibility fallback:', error);
@@ -69,7 +100,7 @@
   }
 
   window.journalLoadLibrary = function (name) {
-    if (window[name]) return Promise.resolve(window[name]);
+    if (window[name]) { if (name === 'html2canvas') patchHtml2Canvas(); return Promise.resolve(window[name]); }
     if (flights.has(name)) return flights.get(name);
     const task = (async () => {
       for (const url of libraries[name] || []) {
