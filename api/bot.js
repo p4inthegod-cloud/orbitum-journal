@@ -468,6 +468,29 @@ export default async function handler(req, res) {
       }
       const token = arg1.slice(5);
       const tokenHash = createHash('sha256').update(token).digest('hex');
+      const existingChat = await fetch(
+        `${process.env.SUPABASE_URL}/rest/v1/profiles?tg_chat_id=eq.${encodeURIComponent(String(chatId))}&tg_linked=is.true&select=id`,
+        {
+          headers: {
+            apikey: process.env.SUPABASE_SERVICE_KEY,
+            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+            Accept: 'application/json',
+          },
+        },
+      );
+      const existingRows = await existingChat.json().catch(() => []);
+      if (!existingChat.ok) throw new Error('Could not verify existing Telegram connection');
+      if (Array.isArray(existingRows) && existingRows.length) {
+        const tokenOwner = await fetch(
+          `${process.env.SUPABASE_URL}/rest/v1/profiles?tg_link_token_hash=eq.${tokenHash}&select=id`,
+          { headers: { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, Accept: 'application/json' } },
+        );
+        const tokenRows = await tokenOwner.json().catch(() => []);
+        if (!Array.isArray(tokenRows) || !tokenRows.length || existingRows.some((row) => row.id !== tokenRows[0].id)) {
+          await tgSend(chatId, 'Этот Telegram уже привязан к другому аккаунту ORBITUM. Сначала отключите его там.');
+          return res.status(200).send('OK');
+        }
+      }
       const linked = await fetch(
         `${process.env.SUPABASE_URL}/rest/v1/profiles?tg_link_token_hash=eq.${tokenHash}&tg_link_expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id`,
         {
