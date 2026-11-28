@@ -461,6 +461,64 @@ export default async function handler(req, res) {
       return res.status(200).send('OK');
     }
 
+    if (name === '/start' && /^link_[A-Za-z0-9_-]{20,80}$/.test(arg1 || '')) {
+      if (msg.chat?.type !== 'private') {
+        await tgSend(chatId, 'Откройте личный чат с ботом, чтобы привязать Telegram к ORBITUM.');
+        return res.status(200).send('OK');
+      }
+      const token = arg1.slice(5);
+      const tokenHash = createHash('sha256').update(token).digest('hex');
+      const existingChat = await fetch(
+        `${process.env.SUPABASE_URL}/rest/v1/profiles?tg_chat_id=eq.${encodeURIComponent(String(chatId))}&tg_linked=is.true&select=id`,
+        {
+          headers: {
+            apikey: process.env.SUPABASE_SERVICE_KEY,
+            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+            Accept: 'application/json',
+          },
+        },
+      );
+      const existingRows = await existingChat.json().catch(() => []);
+      if (!existingChat.ok) throw new Error('Could not verify existing Telegram connection');
+      if (Array.isArray(existingRows) && existingRows.length) {
+        const tokenOwner = await fetch(
+          `${process.env.SUPABASE_URL}/rest/v1/profiles?tg_link_token_hash=eq.${tokenHash}&select=id`,
+          { headers: { apikey: process.env.SUPABASE_SERVICE_KEY, Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`, Accept: 'application/json' } },
+        );
+        const tokenRows = await tokenOwner.json().catch(() => []);
+        if (!Array.isArray(tokenRows) || !tokenRows.length || existingRows.some((row) => row.id !== tokenRows[0].id)) {
+          await tgSend(chatId, 'Этот Telegram уже привязан к другому аккаунту ORBITUM. Сначала отключите его там.');
+          return res.status(200).send('OK');
+        }
+      }
+      const linked = await fetch(
+        `${process.env.SUPABASE_URL}/rest/v1/profiles?tg_link_token_hash=eq.${tokenHash}&tg_link_expires_at=gt.${encodeURIComponent(new Date().toISOString())}&select=id`,
+        {
+          method: 'PATCH',
+          headers: {
+            apikey: process.env.SUPABASE_SERVICE_KEY,
+            Authorization: `Bearer ${process.env.SUPABASE_SERVICE_KEY}`,
+            'Content-Type': 'application/json',
+            Prefer: 'return=representation',
+          },
+          body: JSON.stringify({
+            tg_linked: true,
+            tg_chat_id: String(chatId),
+            tg_username: from.username ? `@${from.username}` : null,
+            tg_link_token_hash: null,
+            tg_link_expires_at: null,
+          }),
+        },
+      );
+      const linkedRows = await linked.json().catch(() => []);
+      if (!linked.ok || !Array.isArray(linkedRows) || !linkedRows.length) {
+        await tgSend(chatId, 'Ссылка недействительна или устарела. Вернитесь в ORBITUM и создайте новую ссылку для подключения.');
+        return res.status(200).send('OK');
+      }
+      await tgSend(chatId, '✅ <b>Telegram успешно привязан к ORBITUM!</b>\n\nТеперь уведомления торгового журнала будут приходить в этот чат.');
+      return res.status(200).send('OK');
+    }
+
     if (name === '/start' || name === '/help') {
       if (name === '/start') await setBotCommands().catch((error) => console.warn('[bot:commands]', error.message));
       await tgSend(chatId, helpText(), menuKeyboard());
