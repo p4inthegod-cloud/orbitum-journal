@@ -8,10 +8,10 @@
   };
 
   function legacyColor(value) {
-    return String(value).replace(/color\\(\\s*([a-z0-9-]+)\\s+([^()]*)\\)/gi, (match, space, channels) => {
-      const parts = channels.trim().split(/\\s*\\/\\s*/);
-      const values = parts[0].trim().split(/\\s+/);
-      if (values.length < 3 || /^(from|var)\\b/i.test(values[0])) return 'rgb(128, 128, 128)';
+    return String(value).replace(/color\(\s*([a-z0-9-]+)\s+([^()]*)\)/gi, (match, space, channels) => {
+      const parts = channels.trim().split(/\s*\/\s*/);
+      const values = parts[0].trim().split(/\s+/);
+      if (values.length < 3 || /^(from|var)\b/i.test(values[0])) return 'rgb(128, 128, 128)';
       const rgb = values.slice(0, 3).map(token => {
         const n = parseFloat(token);
         if (!Number.isFinite(n)) return 128;
@@ -48,15 +48,15 @@
               for (let j = 0; j < computed.length; j++) {
                 const property = computed.item(j);
                 const value = computed.getPropertyValue(property);
-                if (value && /color\\(/i.test(value)) target.style.setProperty(property, legacyColor(value), 'important');
+                if (value && /color\(/i.test(value)) target.style.setProperty(property, legacyColor(value), 'important');
               }
               for (const attribute of [...target.attributes]) {
-                if (/color\\(/i.test(attribute.value)) target.setAttribute(attribute.name, legacyColor(attribute.value));
+                if (/color\(/i.test(attribute.value)) target.setAttribute(attribute.name, legacyColor(attribute.value));
               }
             }
             // Some chart/SVG renderers keep modern CSS colors in inline SVG attributes.
             clonedDocument.querySelectorAll('style').forEach(style => {
-              if (/color\\(/i.test(style.textContent || '')) style.textContent = legacyColor(style.textContent);
+              if (/color\(/i.test(style.textContent || '')) style.textContent = legacyColor(style.textContent);
             });
           } catch (error) {
             console.warn('[journal] html2canvas color compatibility fallback:', error);
