@@ -42,16 +42,16 @@ test('собирает четырёхчасовые свечи из часовы
   });
 });
 
-test('создаёт тёмный свечной график с брендом EYE Eternity', () => {
+test('создаёт тёмный свечной график с брендом ANDROMEDA ANALYSIS', () => {
   const config = buildChartConfig('BTC', '1h', candles);
   assert.equal(config.type, 'candlestick');
-  assert.match(config.options.plugins.title.text, /EYE Eternity/);
+  assert.match(config.options.plugins.title.text, /ANDROMEDA ANALYSIS/);
   assert.equal(config.data.datasets[0].data.length, 24);
 });
 
 test('формирует русскую подпись без ссылок на сайт', () => {
   const caption = buildChartCaption('BTC', '1h', candles, 'Coinbase');
-  assert.match(caption, /EYE Eternity/);
+  assert.match(caption, /ANDROMEDA ANALYSIS/);
   assert.match(caption, /Таймфрейм/);
   assert.doesNotMatch(caption, /orbitum|https?:\/\//i);
   const summary = summarizeCandles(candles);
