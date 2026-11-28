@@ -403,6 +403,15 @@ body{background:var(--bg);color:var(--t);font-family:'Plus Jakarta Sans',sans-se
           <div style="font-family:var(--mono);font-size:11px;color:var(--m);">Plan: <span id="settings-plan" style="color:var(--a);">—</span></div>
         </div>
         <div style="background:var(--bg2);border:1px solid var(--bd);border-radius:10px;padding:20px;">
+          <div style="font-family:var(--mono);font-size:9px;color:var(--m2);letter-spacing:2px;text-transform:uppercase;margin-bottom:12px;" id="telegram-settings-heading">TELEGRAM NOTIFICATIONS</div>
+          <div id="telegram-settings-status" style="font-family:var(--mono);font-size:11px;color:var(--m);margin-bottom:14px;">Checking connection…</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button id="telegram-link-button" onclick="connectTelegram()" style="font-family:var(--mono);font-size:10px;padding:9px 14px;border:1px solid var(--a3);background:var(--a2);color:var(--a);cursor:pointer;border-radius:4px;">CONNECT TELEGRAM</button>
+            <button id="telegram-unlink-button" onclick="disconnectTelegram()" style="display:none;font-family:var(--mono);font-size:10px;padding:9px 14px;border:1px solid var(--bd);background:transparent;color:var(--m);cursor:pointer;border-radius:4px;">DISCONNECT</button>
+          </div>
+          <div id="telegram-settings-hint" style="font-family:var(--mono);font-size:9px;color:var(--m2);line-height:1.7;margin-top:12px;">A secure one-time link will open your Telegram bot. The link expires after 10 minutes.</div>
+        </div>
+        <div style="background:var(--bg2);border:1px solid var(--bd);border-radius:10px;padding:20px;">
           <div style="font-family:var(--mono);font-size:9px;color:var(--m2);letter-spacing:2px;text-transform:uppercase;margin-bottom:12px;">LANGUAGE</div>
           <div style="display:flex;gap:8px;">
             <button onclick="setLang('en')" id="lang-en" style="font-family:var(--mono);font-size:10px;padding:6px 14px;border:1px solid var(--bd);background:transparent;color:var(--m);cursor:pointer;border-radius:4px;transition:all .2s;">EN</button>
@@ -771,6 +780,7 @@ async function init(){
     document.getElementById('welcome-sub').textContent=t('dashboard');
     document.getElementById('settings-email').textContent=user.email;
     document.getElementById('settings-plan').textContent=planLabel(plan);
+    await refreshTelegramStatus();
     setBadge(plan);
     renderPlanCard(plan,profile);
     renderModules(plan);
@@ -785,6 +795,79 @@ async function init(){
     l.classList.add('hidden');
     setTimeout(()=>l.remove(),500);
   }
+}
+
+async function telegramLinkRequest(action){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session?.access_token)throw new Error('Please sign in again');
+  const response=await fetch('/api/telegram-link',{
+    method:'POST',
+    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
+    body:JSON.stringify({action})
+  });
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok||!data.ok)throw new Error(data.error||'Telegram request failed');
+  return data;
+}
+
+function renderTelegramStatus(linked,username){
+  const status=document.getElementById('telegram-settings-status');
+  const connect=document.getElementById('telegram-link-button');
+  const unlink=document.getElementById('telegram-unlink-button');
+  const heading=document.getElementById('telegram-settings-heading');
+  const hint=document.getElementById('telegram-settings-hint');
+  if(!status)return;
+  if(lang==='ru'){
+    heading.textContent='УВЕДОМЛЕНИЯ TELEGRAM';
+    status.textContent=linked?'✓ Telegram подключён'+(username?' · '+username:''):'Telegram не подключён';
+    connect.textContent=linked?'ПЕРЕПОДКЛЮЧИТЬ':'ПОДКЛЮЧИТЬ TELEGRAM';
+    unlink.textContent='ОТКЛЮЧИТЬ';
+    hint.textContent='Нажми «Подключить», открой бота и нажми Start. Одноразовая ссылка действует 10 минут.';
+  }else{
+    heading.textContent='TELEGRAM NOTIFICATIONS';
+    status.textContent=linked?'✓ Telegram connected'+(username?' · '+username:''):'Telegram is not connected';
+    connect.textContent=linked?'RECONNECT':'CONNECT TELEGRAM';
+    unlink.textContent='DISCONNECT';
+    hint.textContent='Click Connect, open the bot and press Start. The one-time link expires after 10 minutes.';
+  }
+  status.style.color=linked?'var(--g)':'var(--m)';
+  unlink.style.display=linked?'inline-block':'none';
+}
+
+async function refreshTelegramStatus(){
+  const status=document.getElementById('telegram-settings-status');
+  try{
+    const data=await telegramLinkRequest('status');
+    renderTelegramStatus(data.linked,data.username);
+  }catch(error){
+    status.textContent=error.message;
+    status.style.color='var(--r)';
+  }
+}
+
+async function connectTelegram(){
+  const button=document.getElementById('telegram-link-button');
+  button.disabled=true;
+  try{
+    const data=await telegramLinkRequest('begin');
+    window.open(data.deepLink,'_blank','noopener');
+    const status=document.getElementById('telegram-settings-status');
+    status.textContent=lang==='ru'?'Ссылка создана. Нажми Start в Telegram в течение 10 минут.':'Link created. Press Start in Telegram within 10 minutes.';
+    status.style.color='var(--a)';
+  }catch(error){
+    alert(error.message);
+  }finally{button.disabled=false;}
+}
+
+async function disconnectTelegram(){
+  if(!confirm(lang==='ru'?'Отключить Telegram от аккаунта ORBITUM?':'Disconnect Telegram from your ORBITUM account?'))return;
+  const button=document.getElementById('telegram-unlink-button');
+  button.disabled=true;
+  try{
+    await telegramLinkRequest('unlink');
+    renderTelegramStatus(false,null);
+  }catch(error){alert(error.message);}
+  finally{button.disabled=false;}
 }
 
 async function doLogout(){
