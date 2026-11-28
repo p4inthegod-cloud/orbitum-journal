@@ -7784,7 +7784,7 @@ html[data-theme="mono"] .btn-add:disabled{background:#080a09!important;border-co
           <div id="tg-link-result" style="display:none;margin-top:14px;">
             <div style="font-family:var(--font-mono);font-size:10px;color:var(--m);margin-bottom:8px;letter-spacing:1px;">НАЖМИ КНОПКУ НИЖЕ — ОТКРОЕТСЯ БОТ:</div>
             <a id="tg-deeplink" href="#" target="_blank" class="settings-btn-primary" style="opacity:0.4;pointer-events:none;cursor:not-allowed" style="display:inline-flex;align-items:center;gap:8px;text-decoration:none;justify-content:center;width:100%;">
-              ✈️ ОТКРЫТЬ @aiorbitum_bot
+              ✈️ ОТКРЫТЬ @ANDROMEDA_SGNL_BOT
             </a>
             <div style="font-family:var(--font-mono);font-size:11px;color:var(--m2);text-align:center;margin-top:8px;">
               В боте нажми START — аккаунт привяжется автоматически
@@ -12292,21 +12292,43 @@ async function loadSettingsPage() {
 
 async function generateTgLink() {
   const btn = document.getElementById('tg-link-btn-text');
-  if (btn) btn.textContent = 'ГЕНЕРИРУЕМ КОД...';
-
-  // Генерируем случайный код
-  const code = Math.random().toString(36).substring(2, 10).toUpperCase();
-  const { error } = await sb.from('profiles').update({ tg_link_code: code }).eq('id', currentUser.id);
-  if (error) { if (btn) btn.textContent = '🔗 ПРИВЯЗАТЬ TELEGRAM'; return; }
-
-  const deeplink = `https://t.me/aiorbitum_bot?start=link_${code}`;
   const resultBlock = document.getElementById('tg-link-result');
-  const linkEl      = document.getElementById('tg-deeplink');
-  if (resultBlock) resultBlock.style.display = 'block';
-  if (linkEl) { linkEl.href = deeplink; }
-  if (btn) btn.textContent = '🔗 ПРИВЯЗАТЬ TELEGRAM';
+  const linkEl = document.getElementById('tg-deeplink');
+  try {
+    if (btn) btn.textContent = 'ГЕНЕРИРУЕМ ССЫЛКУ...';
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session?.access_token) throw new Error('Сессия истекла. Войди в журнал заново.');
+    const response = await fetch('/api/telegram-link', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + session.access_token
+      },
+      body: JSON.stringify({ action: 'begin' })
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.ok || !data.deepLink) {
+      throw new Error(data.error || 'Не удалось создать ссылку Telegram');
+    }
+    const username = data.deepLink.match(/^https:\/\/t\.me\/([^?]+)/i)?.[1] || 'ANDROMEDA_SGNL_BOT';
+    if (resultBlock) resultBlock.style.display = 'block';
+    if (linkEl) {
+      linkEl.href = data.deepLink;
+      linkEl.textContent = '✈️ ОТКРЫТЬ @' + username;
+      linkEl.style.opacity = '1';
+      linkEl.style.pointerEvents = 'auto';
+      linkEl.style.cursor = 'pointer';
+      linkEl.target = '_blank';
+      linkEl.rel = 'noopener noreferrer';
+    }
+    if (typeof showNotif === 'function') showNotif('success', 'Ссылка создана', 'Открой бота и нажми START в течение 10 минут', 3000);
+  } catch (error) {
+    if (typeof showNotif === 'function') showNotif('error', 'Ошибка привязки', error.message, 4000);
+    else alert(error.message);
+  } finally {
+    if (btn) btn.textContent = '🔗 ПРИВЯЗАТЬ TELEGRAM';
+  }
 }
-
 async function saveNotifySettings() {
   if (!currentUser) return;
   await sb.from('profiles').update({
