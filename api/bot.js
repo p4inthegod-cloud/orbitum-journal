@@ -16,7 +16,7 @@ import {
 import { buildAnalysisMessage, buildCalendarMessage, runMarketMonitor } from '../lib/market-notifications.js';
 import { escapeHtml, formatP2PMessage, P2P_WALLET_URL, scanWalletP2P } from '../lib/p2p-scanner.js';
 
-// EYE Eternity — публичный Telegram-бот с рыночной аналитикой.
+// ANDROMEDA ANALYSIS — публичный Telegram-бот с рыночной аналитикой.
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN;
 const P2P_DEDUPE = globalThis.__eyeEternityP2PDedupe || new Map();
 const COMMAND_COOLDOWN = globalThis.__eyeEternityCommandCooldown || new Map();
@@ -25,7 +25,7 @@ globalThis.__eyeEternityP2PDedupe = P2P_DEDUPE;
 globalThis.__eyeEternityCommandCooldown = COMMAND_COOLDOWN;
 
 const PUBLIC_COMMANDS = [
-  { command: 'start', description: 'Открыть меню EYE Eternity' },
+  { command: 'start', description: 'Открыть меню ANDROMEDA ANALYSIS' },
   { command: 'market', description: 'Полный обзор рынка и BTC' },
   { command: 'chart', description: 'График монеты: /chart BTC 15m' },
   { command: 'btc', description: 'График BTC' },
@@ -258,7 +258,7 @@ function timeframeKeyboard(symbol) {
 
 function helpText() {
   return (
-    `👁 <b>EYE Eternity</b>\n` +
+    `👁 <b>ANDROMEDA ANALYSIS</b>\n` +
     `<i>Рыночная аналитика и графики прямо в Telegram.</i>\n\n` +
     `📊 <b>Рынок</b>\n` +
     `/market — полный обзор рынка и BTC\n` +
@@ -325,7 +325,7 @@ async function sendFear(chatId) {
   const market = await getFearAndMarket();
   const change = market.marketChangePct;
   await tgSend(chatId,
-    `👁 <b>EYE Eternity · Настроение рынка</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+    `👁 <b>ANDROMEDA ANALYSIS · Настроение рынка</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
     `🌡 Индекс страха и жадности · <b>${Number.isFinite(market.fearValue) ? `${market.fearValue}/100` : '—'}</b>\n` +
     `Состояние · <b>${fearLabelRu(market.fearValue)}</b>\n\n` +
     `₿ Доминация BTC · <b>${Number.isFinite(market.btcDominance) ? `${market.btcDominance.toFixed(1)}%` : '—'}</b>\n` +
@@ -340,7 +340,7 @@ async function sendTop(chatId) {
   const { gainers, losers } = await getMarketLeaders();
   const row = (coin) => `${escapeHtml(coin.symbol.toUpperCase())} · <b>${coin.price_change_percentage_24h >= 0 ? '+' : ''}${coin.price_change_percentage_24h.toFixed(2)}%</b>`;
   await tgSend(chatId,
-    `👁 <b>EYE Eternity · Движение рынка за 24ч</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+    `👁 <b>ANDROMEDA ANALYSIS · Движение рынка за 24ч</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
     `🟢 <b>Лидеры роста</b>\n${gainers.map(row).join('\n') || 'Нет данных'}\n\n` +
     `🔴 <b>Лидеры падения</b>\n${losers.map(row).join('\n') || 'Нет данных'}\n\n` +
     `<i>Выборка: 50 крупнейших активов по капитализации.</i>`
@@ -357,7 +357,7 @@ async function sendPrice(chatId, symbolValue) {
   const { candles, source } = await getCandles(symbol, '1h');
   const summary = summarizeCandles(candles.slice(-24));
   await tgSend(chatId,
-    `👁 <b>EYE Eternity · ${escapeHtml(symbol)}/USDT</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+    `👁 <b>ANDROMEDA ANALYSIS · ${escapeHtml(symbol)}/USDT</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
     `💰 Цена · <b>$${summary.price.toLocaleString('en-US', { maximumFractionDigits: 8 })}</b>\n` +
     `${summary.changePct >= 0 ? '🟢' : '🔴'} Изменение за 24ч · <b>${summary.changePct >= 0 ? '+' : ''}${summary.changePct.toFixed(2)}%</b>\n` +
     `↕️ Диапазон за 24ч · <b>$${summary.low.toLocaleString('en-US', { maximumFractionDigits: 8 })} — $${summary.high.toLocaleString('en-US', { maximumFractionDigits: 8 })}</b>\n\n` +
@@ -370,7 +370,7 @@ async function sendSession(chatId) {
   const session = getTradingSession();
   const time = new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
   await tgSend(chatId,
-    `👁 <b>EYE Eternity · Торговая сессия</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
+    `👁 <b>ANDROMEDA ANALYSIS · Торговая сессия</b>\n━━━━━━━━━━━━━━━━━━━━\n\n` +
     `${session.emoji} Сейчас · <b>${session.name}</b>\n` +
     `🕒 Время · <b>${time} МСК</b>\n\n` +
     `${escapeHtml(session.note)}\n\n` +
@@ -402,7 +402,7 @@ export default async function handler(req, res) {
   if (req.query?.action === 'telegram-health') return handleTelegramHealth(req, res);
   if (req.query?.action === 'p2p-cron') return handleP2PCron(req, res);
   if (req.query?.action === 'lead') return handleLead(req, res);
-  if (req.method !== 'POST') return res.status(200).send('EYE Eternity');
+  if (req.method !== 'POST') return res.status(200).send('ANDROMEDA ANALYSIS');
 
   try {
     const body = req.body || {};
@@ -573,7 +573,7 @@ export default async function handler(req, res) {
       return res.status(200).send('OK');
     }
 
-    await tgSend(chatId, `⚠️ Такой публичной команды нет.\n\nНажмите /help, чтобы открыть меню <b>EYE Eternity</b>.`);
+    await tgSend(chatId, `⚠️ Такой публичной команды нет.\n\nНажмите /help, чтобы открыть меню <b>ANDROMEDA ANALYSIS</b>.`);
     return res.status(200).send('OK');
   } catch (error) {
     console.error('[bot]', error);
