@@ -11,7 +11,7 @@ const SB_KEY    = process.env.SUPABASE_SERVICE_KEY;
 const APP_URL   = process.env.APP_URL || 'https://orbitum.trade';
 
 // Silent hours: 23:00–06:00 UTC (non-critical suppressed)
-const CRITICAL_TYPES = new Set(['signal_critical', 'tilt', 'raw', 'screenshot']);
+const CRITICAL_TYPES = new Set(['signal_critical', 'tilt', 'raw', 'screenshot', 'screener_5r_manual']);
 function isSilent() {
   const h = new Date().getUTCHours();
   return h >= 23 || h < 6;
@@ -21,6 +21,7 @@ function isSilent() {
 const NOTIFY_GATE = {
   alert:             'tg_notify_alerts',
   signal_setup:      'tg_notify_alerts',
+  screener_5r_manual: null, // explicitly requested from the screener; ignore background alert preference
   signal_momentum:   'tg_notify_alerts',
   signal_ai:         'tg_notify_alerts',
   signal_critical:   null, // always send
@@ -143,6 +144,10 @@ export default async function handler(req, res) {
   if (!type) return res.status(400).json({ error: 'Missing type' });
 
   if (type === 'screenshot' && !await verifyUserToken(req, userId))
+    return res.status(401).json({ error: 'Invalid user token' });
+
+  // Manual screener sends must be tied to the signed-in Supabase user.
+  if (type === 'screener_5r_manual' && !await verifyUserToken(req, userId))
     return res.status(401).json({ error: 'Invalid user token' });
 
   // ── PAYMENT REQUEST → ADMIN TELEGRAM ──────────────────────────
@@ -343,7 +348,7 @@ export default async function handler(req, res) {
     }
 
     // ── SETUP SIGNAL ──────────────────────────────────────────────
-    if (type === 'signal_setup') {
+    if (type === 'signal_setup' || type === 'screener_5r_manual') {
       const { pair, direction, entry, sl, tp, rr, confidence = 75, setup_type, insight, tf = '4H' } = data;
       const dir    = direction === 'long' ? 'LONG' : 'SHORT';
       const rrStr  = rr ? `1:${parseFloat(rr).toFixed(1)}` : '--';
@@ -365,7 +370,12 @@ export default async function handler(req, res) {
         insightLine + scarcityLine +
         `\n\n<a href="${APP_URL}/screener?coin=${encodeURIComponent(pair)}&tf=${tf}&panel=signal">Open chart</a>  |  <a href="${APP_URL}/journal">Log trade</a>`;
 
-      await tgSend(chat_id, msg);
+      const delivered = await tgSend(chat_id, msg);
+      if (!delivered) {
+        console.error('[notify] setup delivery failed', { type, userId });
+        return res.status(502).json({ ok: false, error: 'Telegram delivery failed' });
+      }
+      return res.status(200).json({ ok: true, sent: true });
     }
 
     // ── MOMENTUM ALERT ────────────────────────────────────────────
