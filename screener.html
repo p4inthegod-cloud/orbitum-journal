@@ -2187,72 +2187,91 @@ Trendline: ${f.trendline.active ? `${f.trendline.action}, направление
 
 // ── TELEGRAM SIGNAL ───────────────────────────────────────
 async function sendSignalTG() {
-  // Re-fetch tg_chat_id fresh (same pattern as journal)
-  const { data: { session } } = await sb.auth.getSession();
-  if (!session?.user) return;
-
-  const { data: p } = await sb.from('profiles').select('tg_chat_id,tg_linked').eq('id', session.user.id).single();
-  if (!p?.tg_linked || !p?.tg_chat_id) {
-    showToast('Telegram не подключён — настрой в профиле', 'err'); return;
-  }
-
-  const c = allCoins.find(x => x.id === _selectedSym);
-  if (!c) return;
-  if (c._signal === 'watch') {
-    showToast('Сетап не прошёл фильтр — отправка отключена', 'err');
-    return;
-  }
-
   const btn = document.getElementById('det-tg-btn');
-  if (btn) { btn.disabled = true; btn.textContent = 'Отправляю...'; }
-
-  const s = c._signal;
-  const lvl = c._levels;
-  const sc = c._score;
+  const originalButton = btn?.innerHTML || '';
 
   try {
-    // Fetch AI insight text from cache if available
+    const { data: { session }, error: sessionError } = await sb.auth.getSession();
+    if (sessionError) throw sessionError;
+    if (!session?.user || !session.access_token) {
+      showToast('Сессия истекла — войди в аккаунт заново', 'err');
+      return;
+    }
+
+    const c = allCoins.find(x => x.id === _selectedSym);
+    if (!c) {
+      showToast('Сначала выбери монету', 'err');
+      return;
+    }
+    if (c._signal === 'watch') {
+      showToast('Сетап не прошёл фильтр — отправка отключена', 'err');
+      return;
+    }
+
+    const { data: p, error: profileError } = await sb
+      .from('profiles')
+      .select('tg_chat_id,tg_linked')
+      .eq('id', session.user.id)
+      .single();
+
+    if (profileError) throw new Error('Не удалось проверить привязку Telegram: ' + profileError.message);
+    if (!p?.tg_linked || !p?.tg_chat_id) {
+      showToast('Telegram не подключён — настрой в профиле', 'err');
+      return;
+    }
+
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Отправляю...';
+    }
+
+    const s = c._signal;
+    const lvl = c._levels;
     const sym = (c.symbol || '').toUpperCase();
     const insight = (_aiCache[`${sym}:${c._timeframe}`]?.text?.replace(/<[^>]+>/g, '') || buildLocalInsight(c)).slice(0, 180);
 
-    const r = await fetch('/api/notify', {
+    const response = await fetch('/api/notify', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Notify-User': session.user.id },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Notify-User': session.user.id,
+        'Authorization': 'Bearer ' + session.access_token
+      },
       body: JSON.stringify({
-        type: 'signal_setup',
-        chat_id: p.tg_chat_id,
+        type: 'screener_5r_manual',
         data: {
-          pair:       sym + '/USDT',
-          direction:  s === 'long' ? 'long' : 'short',
-          entry:      lvl.entry,
-          sl:         lvl.sl,
-          tp:         lvl.tp1,
-          rr:         String(lvl.rr),
-          confidence: sc,
+          pair: sym + '/USDT',
+          direction: s === 'long' ? 'long' : 'short',
+          entry: lvl.entry,
+          sl: lvl.sl,
+          tp: lvl.tp1,
+          rr: String(lvl.rr),
+          confidence: c._score,
           setup_type: `${c._timeframe.toUpperCase()} · 5R · ${c._setup.join(' · ') || 'Structure'}`,
-          insight:    insight,
-          tf:         `${c._timeframe.toUpperCase()} Binance candles`,
-          app_url:    'https://orbitum.trade',
+          insight,
+          tf: `${c._timeframe.toUpperCase()} Binance candles`,
+          app_url: 'https://orbitum.trade'
         }
       })
     });
-    if (r.ok) {
-      showToast('✓ Сигнал отправлен в Telegram', 'ok');
-      playSignal();
-    } else {
-      const err = await r.text();
-      showToast('Ошибка: ' + err.slice(0, 60), 'err');
+
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || result.ok !== true || result.sent !== true) {
+      throw new Error(result.error || result.reason || `Ошибка отправки (HTTP ${response.status})`);
     }
-  } catch(e) {
-    showToast('Ошибка: ' + e.message, 'err');
+
+    showToast('✓ План 5R доставлен в Telegram', 'ok');
+    playSignal();
+  } catch (error) {
+    console.error('[screener] Telegram 5R send failed:', error);
+    showToast('Не удалось отправить: ' + (error.message || 'ошибка Telegram'), 'err');
   } finally {
     if (btn) {
       btn.disabled = false;
-      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg> Отправить план 5R в Telegram';
+      btn.innerHTML = originalButton || '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg> Отправить план 5R в Telegram';
     }
   }
 }
-
 function openJournal() {
   const c = allCoins.find(x => x.id === _selectedSym);
   if (!c) return;
