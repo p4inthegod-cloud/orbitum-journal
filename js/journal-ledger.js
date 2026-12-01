@@ -23,8 +23,11 @@ function ledgerSetMode(mode){
 function ledgerRenderPlan(p){
   const host=ledgerField('ledger-plan');if(!host)return;
   const entry=ledgerValue('f-entry'),stop=ledgerValue('f-sl'),target=ledgerValue('f-exit'),size=ledgerValue('f-dep');
-  const value=n=>n>0?'$'+terminalFormatPrice(n):'—';
-  host.innerHTML=`<div class="ledger-plan-head">${ledgerIcon('shield')}<div><strong>Карта вашей сделки</strong><small>Плановые уровни · полный размер позиции</small></div></div><div class="ledger-level-map"><div class="stop"><span>Стоп</span><strong>${value(stop)}</strong></div><div class="entry"><span>Вход ${currentDir==='short'?'↘':'↗'}</span><strong>${value(entry)}</strong></div><div class="target"><span>Цель</span><strong>${value(target)}</strong></div></div><div class="ledger-plan-metrics"><div><span>Потеря до стопа</span><strong>${p.risk>0?terminalFormatUsd(-p.risk):'—'}</strong></div><div><span>До цели</span><strong>${p.reward>0?terminalFormatUsd(p.reward):'—'}</strong></div><div><span>Риск / прибыль</span><strong>${p.rr!==null?'1 : '+p.rr.toFixed(2):'—'}</strong></div><div><span>Количество монет</span><strong>${p.qty!==null?Number(p.qty).toLocaleString('ru-RU',{maximumSignificantDigits:7}):'—'}</strong></div></div><p class="ledger-plan-note">${p.invalidStop||p.invalidTarget?'Уровни не соответствуют направлению. Проверьте стоп и цель.':size>0&&entry>0?'Плечо меняет требуемую маржу, а не прибыль полного размера позиции. Маржа ≈ '+terminalFormatUsd(size/(ledgerValue('f-lev')||1),false)+'.':'Укажите вход и размер позиции. Стоп и цель можно добавить позже.'}</p>`;
+  const hasAny=entry>0||size>0||stop>0||target>0;
+  host.hidden=!hasAny;
+  if(!hasAny){host.innerHTML='';return;}
+  const err=p.invalidStop||p.invalidTarget?'<span class="ledger-plan-err">Проверьте стоп и цель</span>':'';
+  host.innerHTML=`<div class="ledger-plan-metrics"><div><span>Риск</span><strong>${p.risk>0?terminalFormatUsd(-p.risk):'—'}</strong></div><div><span>Цель</span><strong>${p.reward>0?terminalFormatUsd(p.reward):'—'}</strong></div><div><span>R:R</span><strong>${p.rr!==null?'1 : '+p.rr.toFixed(2):'—'}</strong></div><div><span>Маржа</span><strong>${size>0?terminalFormatUsd(size/(ledgerValue('f-lev')||1),false):'—'}</strong></div></div>${err}`;
 }
 function ledgerSummary(){
   const rows=ledgerRows(),closed=ledgerClosed(rows),open=rows.filter(ledgerOpen),realized=closed.filter(t=>terminalTradePnl(t)!==null),net=realized.reduce((s,t)=>s+terminalTradePnl(t),0);
@@ -122,8 +125,8 @@ function ledgerInstallAdapters(){
 function ledgerInstall(){
   const page=ledgerField('page-journal'),form=ledgerField('add-trade-form');if(!page||page.dataset.ledgerInstalled)return;page.dataset.ledgerInstalled='true';
   page.insertAdjacentHTML('afterbegin',`<section class="ledger-heading"><div>${ledgerIcon('book')}<div><h1>Журнал сделок</h1><p>Записывайте вход, следите за планом и разбирайте закрытые сделки.</p></div></div><span>Ваш торговый дневник</span></section><section id="ledger-overview" aria-label="Сводка журнала"></section>`);
-  form.querySelector('.fcard-title').textContent='Запись сделки';form.querySelector('.form-intro').textContent='Пара, направление, вход и размер позиции — остальное можно добавить позже.';
-  form.querySelector('.trade-form-badge').innerHTML=ledgerIcon('hammer')+' Рабочий стол';
+  form.querySelector('.fcard-title').textContent='Быстрая запись сделки';form.querySelector('.form-intro').hidden=true;
+  const badge=form.querySelector('.trade-form-badge');if(badge)badge.hidden=true;
   form.querySelector('.world-preparation-panel')?.remove();document.querySelector('.world-journal-summary-panel')?.remove();
   form.querySelector('.trade-form-heading').insertAdjacentHTML('afterend',`<div class="ledger-mode"><button type="button" data-ledger-mode="open">В работе · открыта</button><button type="button" data-ledger-mode="closed">Уже закрыта</button></div><p id="ledger-mode-copy" class="ledger-mode-copy"></p><p id="ledger-message" hidden></p>`);
   form.querySelector('.res-btns').closest('.field').hidden=true;

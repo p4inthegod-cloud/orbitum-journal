@@ -35,10 +35,6 @@ function worldInstallOrientation() {
     });
     const mapLegend = document.querySelector('.world-map-legend small'); if (mapLegend) mapLegend.textContent = 'Огоньки = относительная сила · нажмите пул';
   }
-  ['overview', 'liquidity', 'premarket', 'watchtower', 'marketintel', 'battle'].forEach(page => {
-    const host = document.querySelector('#page-' + page + ' .ov-head, #page-' + page + ' .lq-head, #page-' + page + ' .env-head, #page-' + page + ' .wt-head, #page-' + page + ' .mi-head, #page-' + page + ' .bs-head');
-    if (host) host.after(worldBuildLegend());
-  });
   worldRenderOrientation(worldOverviewAvailable ? miBuildAnalysis() : null, environmentMarketSnapshot());
   worldRenderEventTrack();
   worldRenderWatchChanges();
